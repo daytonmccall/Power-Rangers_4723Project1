@@ -80,7 +80,107 @@ def get_state_totals(data, year):
 
 # A map click or state-dropdown change reruns just this section.
 @st.fragment
-def show_dashboard(states, year, totals):
+SOURCE_COLORS = {
+    "Coal": "#454545",
+    "Natural Gas": "#D77A28",
+    "Petroleum": "#805638",
+    "Other Gases": "#AD7087",
+    "Nuclear": "#8064A2",
+    "Hydroelectric Conventional": "#2878B5",
+    "Pumped Storage": "#77B7DC",
+    "Wind": "#169B91",
+    "Solar Thermal and Photovoltaic": "#E9B824",
+    "Geothermal": "#BF493C",
+    "Wood and Wood Derived Fuels": "#40834A",
+    "Other Biomass": "#95AD4C",
+    "Other": "#929AA3",
+}
+
+SOURCE_LABELS = {
+    "Hydroelectric Conventional": "Hydropower",
+    "Solar Thermal and Photovoltaic": "Solar",
+    "Wood and Wood Derived Fuels": "Wood",
+}
+
+
+def show_source_chart(monthly_data, state_code, state_name, selected_year):
+    st.subheader("Generation by energy source")
+
+    view = st.selectbox(
+        "Time range",
+        ["All years", "Selected year"],
+        key="source_chart_range",
+    )
+
+    rows = monthly_data.loc[monthly_data["state"] == state_code]
+    if view == "Selected year":
+        rows = rows.loc[rows["year"] == selected_year]
+        period = "month"
+        x_title = f"Month ({selected_year})"
+    else:
+        period = "year"
+        x_title = "Year"
+
+    if rows.empty:
+        st.info(f"No generation data available for {state_name} in this period.")
+        return
+
+    generation = rows.pivot(
+        index=period,
+        columns="energy_source",
+        values="generation_mwh",
+    ) if period == "month" else rows.pivot_table(
+        index="year",
+        columns="energy_source",
+        values="generation_mwh",
+        aggfunc="sum",
+    )
+
+    generation = generation.sort_index().fillna(0)
+    sources = [name for name in SOURCE_COLORS if name in generation.columns]
+    sources += [name for name in generation.columns if name not in sources]
+
+    fig = go.Figure()
+    for source in sources:
+        fig.add_trace(
+            go.Scatter(
+                x=generation.index.tolist(),
+                y=generation[source].tolist(),
+                name=SOURCE_LABELS.get(source, source),
+                mode="lines",
+                stackgroup="generation",
+                line=dict(width=0.7, color=SOURCE_COLORS.get(source, "#747C86")),
+                hovertemplate="%{y:,.0f} MWh<extra></extra>",
+            )
+        )
+
+    fig.update_layout(
+        title=dict(text=state_name, font=dict(size=16)),
+        height=285,
+        margin=dict(l=5, r=5, t=30, b=5),
+        xaxis_title=x_title,
+        yaxis_title="Electricity generation (MWh)",
+        yaxis_tickformat="~s",
+        hovermode="x unified",
+        legend=dict(orientation="h", y=-0.3, font=dict(size=10)),
+    )
+
+    if view == "Selected year":
+        months = generation.index.tolist()
+        fig.update_xaxes(
+            tickmode="array",
+            tickvals=months,
+            ticktext=[calendar.month_abbr[m] for m in months],
+        )
+    else:
+        fig.update_xaxes(tickformat="d")
+        latest_year = int(rows["year"].max())
+        latest_months = sorted(rows.loc[rows["year"] == latest_year, "month"].unique())
+        if len(latest_months) < 12:
+            st.caption(f"{latest_year} includes {month_coverage(latest_months)} only.")
+
+    st.plotly_chart(fig, width="stretch", key="source_generation_chart")
+def show_dashboard(states, year, totals, monthly_sources):
     codes = states["STUSPS"].tolist()
     names = dict(zip(codes, states["NAME"]))
     missing = {"generation": "No data", "months": "No data"}
@@ -164,7 +264,8 @@ def show_dashboard(states, year, totals):
         months_col.metric("Months reported", selected_values["months"])
 
     # Reserved for the team's future charts and summary tables.
-    top_right.container(height=440, border=True)
+    with top_right.container(height=440, border=True):
+            show_source_chart(monthly_sources, selected, names[selected], year)
     bottom_left, bottom_right = st.columns(2)
     bottom_left.container(height=260, border=True)
     bottom_right.container(height=260, border=True)
@@ -182,7 +283,24 @@ map_year = 2026 if selected_year == "All" else int(selected_year)
 
 states = load_states(STATE_FILE, STATE_FILE.stat().st_mtime_ns)
 totals = get_state_totals(data, map_year)
-show_dashboard(states, map_year, totals)
+# This producer category already includes every producer in each state.
+# Individual fuel rows give the breakdown without double-counting "Total".
+source_rows = data.loc[
+    (data["producer_type"] == "Total Electric Power Industry")
+    & (data["energy_source"] != "Total")
+    & data["generation_mwh"].notna(),
+    ["state", "year", "month", "energy_source", "generation_mwh"],
+]
+
+monthly_sources = (
+    source_rows.groupby(
+        ["state", "year", "month", "energy_source"],
+        as_index=False,
+    )["generation_mwh"]
+    .sum()
+)
+
+show_dashboard(states, map_year, totals, monthly_sources)
 
 if st.checkbox("Show filtered energy data"):
     st.dataframe(filtered_data, width="stretch")
