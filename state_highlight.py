@@ -3,7 +3,8 @@ import streamlit as st
 def highlight_state(states):
     selected = st.selectbox(
         "Select a state",
-        states["STUSPS"]
+        states["STUSPS"],
+        key="highlighted_state",
     )
 
     states["highlight"] = [
