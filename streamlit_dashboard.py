@@ -52,6 +52,7 @@ states = highlight_state(states)
 fig = go.Figure(
     data=go.Choropleth(
         locations=states["STUSPS"].tolist(),
+        customdata=states["STUSPS"].tolist(),
         locationmode="USA-states",
         z=states["highlight"].tolist(),
         zmin=0,
