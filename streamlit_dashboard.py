@@ -77,12 +77,37 @@ fig.update_geos(
 
 fig.update_layout(
     title="Power Rangers - US Energy Map",
+    clickmode="event+select",
     height=600,
     margin=dict(l=0, r=0, t=50, b=0)
 )
 
 # Display map in Streamlit
-st.plotly_chart(fig, width="stretch")
+def select_state_from_map():
+    points = st.session_state["energy_map"]["selection"]["points"]
+    if not points:
+        return
+
+    point = points[-1]
+    state_codes = states["STUSPS"].tolist()
+    code = point.get("location") or point.get("customdata")
+
+    if code not in state_codes:
+        index = point.get("point_index", point.get("point_number"))
+        if not isinstance(index, int) or not 0 <= index < len(state_codes):
+            return
+        code = state_codes[index]
+
+    st.session_state["highlighted_state"] = code
+
+
+st.plotly_chart(
+    fig,
+    key="energy_map",
+    width="stretch",
+    selection_mode="points",
+    on_select=select_state_from_map,
+)
 
 # Display filtered energy data
 st.subheader("Filtered Energy Data")
