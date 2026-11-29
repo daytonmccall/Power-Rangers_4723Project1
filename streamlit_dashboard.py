@@ -79,7 +79,6 @@ def get_state_totals(data, year):
 
 
 # A map click or state-dropdown change reruns just this section.
-@st.fragment
 SOURCE_COLORS = {
     "Coal": "#454545",
     "Natural Gas": "#D77A28",
@@ -180,6 +179,7 @@ def show_source_chart(monthly_data, state_code, state_name, selected_year):
             st.caption(f"{latest_year} includes {month_coverage(latest_months)} only.")
 
     st.plotly_chart(fig, width="stretch", key="source_generation_chart")
+@st.fragment
 def show_dashboard(states, year, totals, monthly_sources):
     codes = states["STUSPS"].tolist()
     names = dict(zip(codes, states["NAME"]))
