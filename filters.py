@@ -47,4 +47,4 @@ def apply_filters(df):
     if source:
         filtered = filtered[filtered["energy_source"].isin(source)]
 
-    return filtered
+    return filtered, year
