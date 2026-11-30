@@ -119,11 +119,13 @@ def show_source_chart(monthly_data, state_code, state_name, sidebar_year):
 
     geo_col, time_col = st.columns(2)
 
-    geography = geo_col.selectbox(
+    geography = st.selectbox(
         "Geography",
         ["United States", "Selected state"],
         key="source_chart_geography",
     )
+
+    view = "All years" if sidebar_year == "All" else "Selected year"
 
     view = time_col.selectbox(
         "Time range",
@@ -373,7 +375,47 @@ def show_generation_type_ranking(selected, names, year, monthly_sources):
 
 def show_generation_change(selected, names, year, monthly_sources, data):
     st.markdown("**Change in generation by source**")
+    available_years = sorted(
+        monthly_sources.loc[
+            monthly_sources["state"] == selected, "year"
+        ].dropna().astype(int).unique().tolist(),
+        reverse=True,
+    )
 
+    if len(available_years) < 2:
+        st.info("Two years of data are needed to compare generation.")
+        return
+
+    # Start with the sidebar year. When the sidebar shows All,
+    # the dashboard passes its existing default year of 2026.
+    sidebar_default = int(year)
+    default_index = (
+        available_years.index(sidebar_default)
+        if sidebar_default in available_years
+        else 0
+    )
+
+    year_col, baseline_col = st.columns(2)
+
+    year = year_col.selectbox(
+        "Generation year",
+        available_years,
+        index=default_index,
+        key=f"change_year_{selected}_{sidebar_default}",
+    )
+
+    baseline_options = [value for value in available_years if value != year]
+    baseline_default = next(
+        (value for value in baseline_options if value < year),
+        baseline_options[0],
+    )
+
+    baseline_year = baseline_col.selectbox(
+        "Compare against",
+        baseline_options,
+        index=baseline_options.index(baseline_default),
+        key=f"change_baseline_{selected}_{sidebar_default}_{year}",
+    )
     # Use statewide total rows to identify months reported in both years.
     reported = data.loc[
         (data["state"] == selected)
@@ -414,10 +456,25 @@ def show_generation_change(selected, names, year, monthly_sources, data):
         st.info("No sources have reported values in both periods.")
         return
 
-    change = ((comparable[year] - comparable[year - 1]) / 1_000_000).sort_values()
-    labels = [SOURCE_LABELS.get(source, source) for source in change.index]
+    # Percentage change is meaningful when the baseline generation is positive.
+    valid = comparable.loc[comparable[baseline_year] > 0]
+    excluded = comparable.index[comparable[baseline_year] <= 0].tolist()
 
-    st.caption(f"{names[selected]} · {month_coverage(months)} · {year} vs. {year - 1}")
+    if excluded:
+        excluded_names = [SOURCE_LABELS.get(source, source) for source in excluded]
+        st.caption(
+            "Zero or negative baseline generation; percentage omitted for "
+            + ", ".join(excluded_names)
+            + "."
+        )
+
+    if valid.empty:
+        st.info("No sources have a positive baseline for this comparison.")
+        return
+
+    change = (
+        100 * (valid[year] - valid[baseline_year]) / valid[baseline_year]
+    ).sort_values()
 
     fig = go.Figure(
         go.Bar(
@@ -425,17 +482,17 @@ def show_generation_change(selected, names, year, monthly_sources, data):
             y=labels,
             orientation="h",
             marker_color=["#B35806" if value < 0 else "#2166AC" for value in change],
-            text=[f"{value:+,.2f}" for value in change],
+            text=[f"{value:+,.1f}%" for value in change],
             textposition="auto",
-            hovertemplate="%{y}<br>Change: %{x:+,.3f} TWh<extra></extra>",
+            hovertemplate="%{y}<br>Change: %{x:+,.1f}%<extra></extra>",
         )
     )
     fig.add_vline(x=0, line_width=1, line_color="#666666")
     fig.update_layout(
         height=max(230, 25 * len(change) + 55),
         margin=dict(l=5, r=10, t=5, b=5),
-        xaxis_title="Change in generation (TWh)",
-        yaxis=dict(automargin=True),
+        xaxis_title=f"Change from {baseline_year} (%)",
+        xaxis_ticksuffix="%",
     )
     st.plotly_chart(fig, width="stretch", key="generation_change")
 
