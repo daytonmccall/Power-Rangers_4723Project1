@@ -528,7 +528,7 @@ def show_dashboard(states, year, totals, monthly_sources, filtered_data, sidebar
                 marker_line_width=0.5,
             )
         )
-                if color_by != "No ranking":
+            if color_by != "No ranking":
             if color_by == "Total generation":
                 map_ranks = ranks
                 map_values = state_generation
