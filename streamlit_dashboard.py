@@ -604,7 +604,8 @@ def show_dashboard(states, year, totals, monthly_sources, filtered_data, sidebar
     # Reserved for the team's future charts and summary tables.
     with top_right.container(height=440, border=True):
         show_source_chart(monthly_sources, selected, names[selected], sidebar_year)
-        bottom_left, bottom_right = st.columns(2)
+
+    bottom_left, bottom_right = st.columns(2)
 
     with bottom_left.container(border=True):
         rank_by = st.radio(
