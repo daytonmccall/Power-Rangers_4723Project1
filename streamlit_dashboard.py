@@ -83,19 +83,27 @@ def get_state_totals(data, year):
 
 # A map click or state-dropdown change reruns just this section.
 SOURCE_COLORS = {
-    "Coal": "#454545",
-    "Natural Gas": "#D77A28",
-    "Petroleum": "#805638",
-    "Other Gases": "#AD7087",
-    "Nuclear": "#8064A2",
-    "Hydroelectric Conventional": "#2878B5",
-    "Pumped Storage": "#77B7DC",
-    "Wind": "#169B91",
-    "Solar Thermal and Photovoltaic": "#E9B824",
-    "Geothermal": "#BF493C",
-    "Wood and Wood Derived Fuels": "#40834A",
-    "Other Biomass": "#95AD4C",
-    "Other": "#929AA3",
+    "Coal": "#666666",
+    "Natural Gas": "#D95F02",
+    "Petroleum": "#A6761D",
+    "Other Gases": "#E7298A",
+    "Nuclear": "#7570B3",
+    "Hydroelectric Conventional": "#1B9E77",
+    "Pumped Storage": "#1B9E77",
+    "Wind": "#66A61E",
+    "Solar Thermal and Photovoltaic": "#E6AB02",
+    "Geothermal": "#D95F02",
+    "Wood and Wood Derived Fuels": "#66A61E",
+    "Other Biomass": "#A6761D",
+    "Other": "#666666",
+}
+
+SOURCE_PATTERNS = {
+    "Pumped Storage": "/",
+    "Geothermal": "/",
+    "Wood and Wood Derived Fuels": "/",
+    "Other Biomass": ".",
+    "Other": "x",
 }
 
 SOURCE_LABELS = {
@@ -144,6 +152,8 @@ def show_source_chart(monthly_data, state_code, state_name, selected_year):
 
     fig = go.Figure()
     for source in sources:
+        color = SOURCE_COLORS.get(source, "#666666")
+
         fig.add_trace(
             go.Scatter(
                 x=generation.index.tolist(),
@@ -151,7 +161,16 @@ def show_source_chart(monthly_data, state_code, state_name, selected_year):
                 name=SOURCE_LABELS.get(source, source),
                 mode="lines",
                 stackgroup="generation",
-                line=dict(width=0.7, color=SOURCE_COLORS.get(source, "#747C86")),
+                line=dict(width=0.7, color=color),
+                fillcolor=color,
+                opacity=1,
+                fillpattern=dict(
+                    shape=SOURCE_PATTERNS.get(source, ""),
+                    fillmode="overlay",
+                    bgcolor=color,
+                    fgcolor="#FFFFFF",
+                    solidity=0.15,
+                ),
                 hovertemplate="%{y:,.0f} MWh<extra></extra>",
             )
         )
