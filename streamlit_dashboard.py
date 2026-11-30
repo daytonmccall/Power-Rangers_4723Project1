@@ -70,8 +70,11 @@ def get_state_totals(data, year):
     totals = {}
     for code, group in rows.groupby("state"):
         months = sorted(group["month"].unique())
+               total_mwh = group["generation_mwh"].sum()
+
         totals[code] = {
-            "generation": f"{group['generation_mwh'].sum():,.0f} MWh",
+            "generation": f"{total_mwh:,.0f} MWh",
+            "generation_twh": f"{total_mwh / 1_000_000:,.2f}",
             "months": month_coverage(months),
         }
 
@@ -183,7 +186,11 @@ def show_source_chart(monthly_data, state_code, state_name, selected_year):
 def show_dashboard(states, year, totals, monthly_sources):
     codes = states["STUSPS"].tolist()
     names = dict(zip(codes, states["NAME"]))
-    missing = {"generation": "No data", "months": "No data"}
+    missing = {
+        "generation": "No data",
+        "generation_twh": "No data",
+        "months": "No data",
+    }
 
     def select_state_from_map():
         points = st.session_state["energy_map"]["selection"]["points"]
@@ -260,7 +267,10 @@ def show_dashboard(states, year, totals, monthly_sources):
         state_col, year_col, generation_col, months_col = st.columns([2, 1, 2, 1])
         state_col.metric("Selected state", names[selected])
         year_col.metric("Year", str(year))
-        generation_col.metric("Total generation", selected_values["generation"])
+        generation_col.metric(
+            "Total generation (TWh)",
+            selected_values["generation_twh"],
+        )
         months_col.metric("Months reported", selected_values["months"])
 
     # Reserved for the team's future charts and summary tables.
