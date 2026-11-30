@@ -70,7 +70,7 @@ def get_state_totals(data, year):
     totals = {}
     for code, group in rows.groupby("state"):
         months = sorted(group["month"].unique())
-               total_mwh = group["generation_mwh"].sum()
+        total_mwh = group["generation_mwh"].sum()
 
         totals[code] = {
             "generation": f"{total_mwh:,.0f} MWh",
