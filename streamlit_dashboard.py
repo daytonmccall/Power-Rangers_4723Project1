@@ -493,7 +493,7 @@ def show_dashboard(states, year, totals, monthly_sources, filtered_data, sidebar
         st.dataframe(
             filtered_data,
             width="stretch",
-            height=200,
+            height=420,
             hide_index=True,
         )
 
