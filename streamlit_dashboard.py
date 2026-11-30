@@ -117,8 +117,6 @@ SOURCE_LABELS = {
 def show_source_chart(monthly_data, state_code, state_name, sidebar_year):
     st.markdown("**Electricity generation by source**")
 
-    geo_col, time_col = st.columns(2)
-
     geography = st.selectbox(
         "Geography",
         ["United States", "Selected state"],
@@ -127,11 +125,6 @@ def show_source_chart(monthly_data, state_code, state_name, sidebar_year):
 
     view = "All years" if sidebar_year == "All" else "Selected year"
 
-    view = time_col.selectbox(
-        "Time range",
-        ["All years", "Selected year"],
-        key="source_chart_range",
-    )
 
     # The database already has national rows for each energy source.
     chart_code = "US-Total" if geography == "United States" else state_code
