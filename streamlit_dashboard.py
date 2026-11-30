@@ -70,8 +70,12 @@ def get_state_totals(data, year):
     totals = {}
     for code, group in rows.groupby("state"):
         months = sorted(group["month"].unique())
+        total_mwh = group["generation_mwh"].sum()
+
         totals[code] = {
-            "generation": f"{group['generation_mwh'].sum():,.0f} MWh",
+            "mwh": total_mwh,
+            "generation": f"{total_mwh:,.0f} MWh",
+            "generation_twh": f"{total_mwh / 1_000_000:,.2f}",
             "months": month_coverage(months),
         }
 
@@ -80,19 +84,27 @@ def get_state_totals(data, year):
 
 # A map click or state-dropdown change reruns just this section.
 SOURCE_COLORS = {
-    "Coal": "#454545",
-    "Natural Gas": "#D77A28",
-    "Petroleum": "#805638",
-    "Other Gases": "#AD7087",
-    "Nuclear": "#8064A2",
-    "Hydroelectric Conventional": "#2878B5",
-    "Pumped Storage": "#77B7DC",
-    "Wind": "#169B91",
-    "Solar Thermal and Photovoltaic": "#E9B824",
-    "Geothermal": "#BF493C",
-    "Wood and Wood Derived Fuels": "#40834A",
-    "Other Biomass": "#95AD4C",
-    "Other": "#929AA3",
+    "Coal": "#666666",
+    "Natural Gas": "#D95F02",
+    "Petroleum": "#A6761D",
+    "Other Gases": "#E7298A",
+    "Nuclear": "#7570B3",
+    "Hydroelectric Conventional": "#1B9E77",
+    "Pumped Storage": "#1B9E77",
+    "Wind": "#66A61E",
+    "Solar Thermal and Photovoltaic": "#E6AB02",
+    "Geothermal": "#D95F02",
+    "Wood and Wood Derived Fuels": "#66A61E",
+    "Other Biomass": "#A6761D",
+    "Other": "#666666",
+}
+
+SOURCE_PATTERNS = {
+    "Pumped Storage": "/",
+    "Geothermal": "/",
+    "Wood and Wood Derived Fuels": "/",
+    "Other Biomass": ".",
+    "Other": "x",
 }
 
 SOURCE_LABELS = {
@@ -102,26 +114,49 @@ SOURCE_LABELS = {
 }
 
 
-def show_source_chart(monthly_data, state_code, state_name, selected_year):
-    st.subheader("Generation by energy source")
+def show_source_chart(monthly_data, state_code, state_name, sidebar_year):
+    st.markdown("**Electricity generation by source**")
 
-    view = st.selectbox(
+    geo_col, time_col = st.columns(2)
+
+    geography = geo_col.selectbox(
+        "Geography",
+        ["United States", "Selected state"],
+        key="source_chart_geography",
+    )
+
+    view = time_col.selectbox(
         "Time range",
         ["All years", "Selected year"],
         key="source_chart_range",
     )
 
-    rows = monthly_data.loc[monthly_data["state"] == state_code]
+    # The database already has national rows for each energy source.
+    chart_code = "US-Total" if geography == "United States" else state_code
+    chart_name = "United States" if geography == "United States" else state_name
+    rows = monthly_data.loc[monthly_data["state"] == chart_code]
+
+    selected_year = None if sidebar_year == "All" else int(sidebar_year)
+
+    if selected_year != 2026:
+        rows = rows.loc[rows["year"] != 2026]
+
+    if rows.empty:
+        st.info(f"No generation data available for {chart_name}.")
+        return
+
     if view == "Selected year":
-        rows = rows.loc[rows["year"] == selected_year]
+        # With the sidebar on "All", use the latest available year before 2026.
+        display_year = selected_year if selected_year is not None else int(rows["year"].max())
+        rows = rows.loc[rows["year"] == display_year]
         period = "month"
-        x_title = f"Month ({selected_year})"
+        x_title = f"Month ({display_year})"
     else:
         period = "year"
         x_title = "Year"
 
     if rows.empty:
-        st.info(f"No generation data available for {state_name} in this period.")
+        st.info(f"No generation data available for {chart_name} in {display_year}.")
         return
 
     generation = rows.pivot(
@@ -141,6 +176,8 @@ def show_source_chart(monthly_data, state_code, state_name, selected_year):
 
     fig = go.Figure()
     for source in sources:
+        color = SOURCE_COLORS.get(source, "#666666")
+
         fig.add_trace(
             go.Scatter(
                 x=generation.index.tolist(),
@@ -148,13 +185,22 @@ def show_source_chart(monthly_data, state_code, state_name, selected_year):
                 name=SOURCE_LABELS.get(source, source),
                 mode="lines",
                 stackgroup="generation",
-                line=dict(width=0.7, color=SOURCE_COLORS.get(source, "#747C86")),
+                line=dict(width=0.7, color=color),
+                fillcolor=color,
+                opacity=1,
+                fillpattern=dict(
+                    shape=SOURCE_PATTERNS.get(source, ""),
+                    fillmode="overlay",
+                    bgcolor=color,
+                    fgcolor="#FFFFFF",
+                    solidity=0.15,
+                ),
                 hovertemplate="%{y:,.0f} MWh<extra></extra>",
             )
         )
 
     fig.update_layout(
-        title=dict(text=state_name, font=dict(size=16)),
+        title=dict(text=chart_name, font=dict(size=16)),
         height=285,
         margin=dict(l=5, r=5, t=30, b=5),
         xaxis_title=x_title,
@@ -169,21 +215,146 @@ def show_source_chart(monthly_data, state_code, state_name, selected_year):
         fig.update_xaxes(
             tickmode="array",
             tickvals=months,
-            ticktext=[calendar.month_abbr[m] for m in months],
+            ticktext=[calendar.month_abbr[month] for month in months],
         )
     else:
         fig.update_xaxes(tickformat="d")
-        latest_year = int(rows["year"].max())
-        latest_months = sorted(rows.loc[rows["year"] == latest_year, "month"].unique())
-        if len(latest_months) < 12:
-            st.caption(f"{latest_year} includes {month_coverage(latest_months)} only.")
 
     st.plotly_chart(fig, width="stretch", key="source_generation_chart")
+
+    if selected_year == 2026:
+        months_2026 = sorted(rows.loc[rows["year"] == 2026, "month"].unique())
+        if months_2026:
+            st.caption(f"2026 includes {month_coverage(months_2026)} only.")
+    else:
+        st.caption("2026 is excluded because full-year data are unavailable. Select 2026 in the Year filter to include it.")
+def show_state_comparison(selected, names, year, totals, monthly_sources):
+    st.markdown("**Compare state generation**")
+
+    # Preserve peer choices when the user changes the map state.
+    peers = st.multiselect(
+        "Comparison states",
+        options=sorted(names, key=names.get),
+        format_func=names.get,
+        max_selections=4,
+        key="comparison_peers",
+    )
+    comparison_codes = list(dict.fromkeys([selected, *peers]))
+
+    year_rows = monthly_sources.loc[monthly_sources["year"] == year]
+    sources = sorted(year_rows["energy_source"].dropna().unique())
+
+    # Each option stores the source and whether to compare shares.
+    measures = [(None, False)]
+    for source in sources:
+        measures.extend([(source, False), (source, True)])
+
+    def measure_label(option):
+        source, use_share = option
+        if source is None:
+            return "Total generation (TWh)"
+        label = SOURCE_LABELS.get(source, source)
+        if use_share:
+            return f"{label} · share of state generation (%)"
+        return f"{label} · generation (TWh)"
+
+    source, use_share = st.selectbox(
+        "Compare by",
+        measures,
+        format_func=measure_label,
+        key="comparison_measure",
+    )
+
+    source_values = {}
+    if source is not None:
+        source_values = (
+            year_rows.loc[year_rows["energy_source"] == source]
+            .groupby("state")["generation_mwh"]
+            .sum()
+            .to_dict()
+        )
+
+    records = []
+    missing_states = []
+    for code in comparison_codes:
+        total = totals.get(code)
+        if total is None:
+            missing_states.append(names[code])
+            continue
+
+        total_mwh = total["mwh"]
+        source_mwh = total_mwh if source is None else source_values.get(code)
+
+        if source_mwh is None or (use_share and total_mwh == 0):
+            missing_states.append(names[code])
+            continue
+
+        value = (
+            100 * source_mwh / total_mwh
+            if use_share
+            else source_mwh / 1_000_000
+        )
+        records.append(
+            {
+                "state": names[code],
+                "value": value,
+                "months": total["months"],
+                "color": "#146B80" if code == selected else "#7895A5",
+            }
+        )
+
+    if records:
+        chart_data = pd.DataFrame(records).sort_values("value")
+        unit = "%" if use_share else " TWh"
+
+        fig = go.Figure(
+            go.Bar(
+                x=chart_data["value"],
+                y=chart_data["state"],
+                orientation="h",
+                marker_color=chart_data["color"],
+                text=[f"{value:,.2f}{unit}" for value in chart_data["value"]],
+                textposition="auto",
+                customdata=chart_data["months"],
+                hovertemplate=(
+                    "<b>%{y}</b><br>%{text}<br>"
+                    "Months reported: %{customdata}<extra></extra>"
+                ),
+            )
+        )
+
+        fig.update_layout(
+            height=max(150, 42 * len(records) + 65),
+            margin=dict(l=5, r=12, t=5, b=5),
+            xaxis_title=f"Share of generation (%) · {year}"
+            if use_share else f"Generation (TWh) · {year}",
+            yaxis_title=None,
+            showlegend=False,
+        )
+        fig.update_xaxes(rangemode="tozero")
+        st.plotly_chart(fig, width="stretch", key="state_comparison_chart")
+
+    if missing_states:
+        st.caption("No reported value for " + ", ".join(missing_states) + ".")
 @st.fragment
-def show_dashboard(states, year, totals, monthly_sources):
+def show_dashboard(states, year, totals, monthly_sources, filtered_data, sidebar_year):
     codes = states["STUSPS"].tolist()
     names = dict(zip(codes, states["NAME"]))
-    missing = {"generation": "No data", "months": "No data"}
+# Rank the 50 states with reported data. DC can still appear on the map.
+    state_generation = pd.Series(
+        {
+            code: totals[code]["mwh"]
+            for code in codes
+            if code != "DC" and code in totals
+        },
+        dtype=float,
+    )
+    ranks = state_generation.rank(ascending=False, method="min").astype(int)
+    missing = {
+        "generation": "No data",
+        "generation_twh": "No data",
+        "months": "No data",
+    }
 
     def select_state_from_map():
         points = st.session_state["energy_map"]["selection"]["points"]
@@ -206,14 +377,18 @@ def show_dashboard(states, year, totals, monthly_sources):
     top_left, top_right = st.columns(2)
 
     with top_left.container(height=440, border=True):
-        st.subheader("State generation")
+        st.markdown("**State generation**")
 
         selected = st.selectbox(
             "Select a state",
             codes,
             key="highlighted_state",
         )
-
+        show_rank_map = st.toggle(
+            "Color states by generation rank",
+            value=False,
+            key="show_rank_map",
+        )
         popup_text = []
         for code in codes:
             values = totals.get(code, missing)
@@ -239,7 +414,41 @@ def show_dashboard(states, year, totals, monthly_sources):
                 marker_line_width=0.5,
             )
         )
+        if show_rank_map and not ranks.empty:
+            rank_hover = []
+            for code, original_text in zip(codes, popup_text):
+                if code in ranks.index:
+                    rank_hover.append(
+                        f"{original_text}<br>U.S. rank: {ranks[code]} of {len(ranks)}"
+                    )
+                else:
+                    rank_hover.append(f"{original_text}<br>Outside state ranking")
 
+            fig.update_traces(
+                z=[int(ranks[code]) if code in ranks.index else None for code in codes],
+                zmin=1,
+                zmax=max(2, len(ranks)),
+                colorscale="Blues",
+                reversescale=True,
+                showscale=True,
+                colorbar=dict(
+                    title=dict(text="Rank"),
+                    thickness=10,
+                    len=0.75,
+                    tickvals=sorted(
+                        {1, len(ranks), *range(10, len(ranks), 10)}
+                    ),
+                ),
+                hovertext=rank_hover,
+                marker_line_color=[
+                    "#E66101" if code == selected else "#617184"
+                    for code in codes
+                ],
+                marker_line_width=[
+                    2.5 if code == selected else 0.4
+                    for code in codes
+                ],
+            )
         fig.update_geos(scope="usa", projection_type="albers usa")
         fig.update_layout(
             height=290,
@@ -257,18 +466,36 @@ def show_dashboard(states, year, totals, monthly_sources):
 
     selected_values = totals.get(selected, missing)
     with summary_bar:
-        state_col, year_col, generation_col, months_col = st.columns([2, 1, 2, 1])
+        state_col, year_col, generation_col, rank_col, months_col = st.columns(
+            [1.5, 0.8, 1.4, 1, 1.2]
+        )
+
         state_col.metric("Selected state", names[selected])
         year_col.metric("Year", str(year))
-        generation_col.metric("Total generation", selected_values["generation"])
+        generation_col.metric("Total generation (TWh)", selected_values["generation_twh"])
+
+        rank_label = (
+            f"{ranks[selected]} of {len(ranks)}"
+            if selected in ranks.index
+            else "—"
+        )
+        rank_col.metric("U.S. generation rank", rank_label)
         months_col.metric("Months reported", selected_values["months"])
 
     # Reserved for the team's future charts and summary tables.
     with top_right.container(height=440, border=True):
-            show_source_chart(monthly_sources, selected, names[selected], year)
+        show_source_chart(monthly_sources, selected, names[selected], sidebar_year)
     bottom_left, bottom_right = st.columns(2)
-    bottom_left.container(height=260, border=True)
-    bottom_right.container(height=260, border=True)
+    with bottom_left.container(border=True):
+        show_state_comparison(selected, names, year, totals, monthly_sources)
+    with bottom_right.container(height=440, border=True):
+        st.markdown("**Filtered energy data**")
+        st.dataframe(
+            filtered_data,
+            width="stretch",
+            height=420,
+            hide_index=True,
+        )
 
 
 database_modified = DATABASE.stat().st_mtime_ns
@@ -300,7 +527,4 @@ monthly_sources = (
     .sum()
 )
 
-show_dashboard(states, map_year, totals, monthly_sources)
-
-if st.checkbox("Show filtered energy data"):
-    st.dataframe(filtered_data, width="stretch")
+show_dashboard(states, map_year, totals, monthly_sources, filtered_data, selected_year)
