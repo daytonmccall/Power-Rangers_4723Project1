@@ -1,5 +1,6 @@
 services:
   streamlit:
+    image: daytonmccall/power-rangers-streamlit:latest
     build: .
     ports:
       - "8501:8501"
