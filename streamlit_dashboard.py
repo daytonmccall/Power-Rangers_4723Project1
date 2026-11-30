@@ -106,7 +106,7 @@ SOURCE_LABELS = {
 
 
 def show_source_chart(monthly_data, state_code, state_name, selected_year):
-    st.subheader("Generation by energy source")
+    st.markdown("**Generation by energy source**")
 
     view = st.selectbox(
         "Time range",
@@ -213,7 +213,7 @@ def show_dashboard(states, year, totals, monthly_sources):
     top_left, top_right = st.columns(2)
 
     with top_left.container(height=440, border=True):
-        st.subheader("State generation")
+        st.markdown("**State generation**")
 
         selected = st.selectbox(
             "Select a state",
@@ -278,7 +278,14 @@ def show_dashboard(states, year, totals, monthly_sources):
             show_source_chart(monthly_sources, selected, names[selected], year)
     bottom_left, bottom_right = st.columns(2)
     bottom_left.container(height=260, border=True)
-    bottom_right.container(height=260, border=True)
+    with bottom_right.container(height=260, border=True):
+        st.markdown("**Filtered energy data**")
+        st.dataframe(
+            filtered_data,
+            width="stretch",
+            height=200,
+            hide_index=True,
+        )
 
 
 database_modified = DATABASE.stat().st_mtime_ns
@@ -310,7 +317,10 @@ monthly_sources = (
     .sum()
 )
 
-show_dashboard(states, map_year, totals, monthly_sources)
-
-if st.checkbox("Show filtered energy data"):
-    st.dataframe(filtered_data, width="stretch")
+show_dashboard(
+    states,
+    map_year,
+    totals,
+    monthly_sources,
+    filtered_data,
+)
