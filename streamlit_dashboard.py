@@ -475,7 +475,8 @@ def show_generation_change(selected, names, year, monthly_sources, data):
     change = (
         100 * (valid[year] - valid[baseline_year]) / valid[baseline_year]
     ).sort_values()
-
+    labels = [SOURCE_LABELS.get(source, source) for source in change.index]
+    
     fig = go.Figure(
         go.Bar(
             x=change,
