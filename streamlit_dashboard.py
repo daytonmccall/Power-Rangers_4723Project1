@@ -416,66 +416,58 @@ def show_generation_change(selected, names, year, monthly_sources, data):
         index=baseline_options.index(baseline_default),
         key=f"change_baseline_{selected}_{sidebar_default}_{year}",
     )
-    # Use statewide total rows to identify months reported in both years.
+    comparison_years = [int(baseline_year), int(year)]
+    baseline_year, year = comparison_years
+
+    # Compare only months with statewide totals reported in both years.
     reported = data.loc[
         (data["state"] == selected)
         & (data["producer_type"] == "Total Electric Power Industry")
         & (data["energy_source"] == "Total")
-        & data["generation_mwh"].notna()
-        & data["year"].isin([year - 1, year]),
+        & data["year"].isin(comparison_years)
+        & data["generation_mwh"].notna(),
         ["year", "month"],
     ]
+
     current_months = set(reported.loc[reported["year"] == year, "month"])
-    prior_months = set(reported.loc[reported["year"] == year - 1, "month"])
-    months = sorted(current_months & prior_months)
+    baseline_months = set(reported.loc[reported["year"] == baseline_year, "month"])
+    months = sorted(current_months & baseline_months)
 
     if not months:
-        st.info(f"No matching reporting months for {year - 1} and {year}.")
+        st.info(f"No matching reporting months for {year} and {baseline_year}.")
         return
 
     rows = monthly_sources.loc[
         (monthly_sources["state"] == selected)
-        & monthly_sources["year"].isin([year - 1, year])
+        & monthly_sources["year"].isin(comparison_years)
         & monthly_sources["month"].isin(months)
     ]
-
-    if rows.empty:
-        st.info("No generation-source breakdown for this comparison.")
-        return
 
     by_year = rows.pivot_table(
         index="energy_source",
         columns="year",
         values="generation_mwh",
         aggfunc="sum",
-    ).reindex(columns=[year - 1, year])
+    ).reindex(columns=comparison_years)
 
-    # Only compare sources with reported values in both periods.
+    # Give the two columns stable names after explicitly ordering the years.
+    by_year.columns = ["baseline_mwh", "current_mwh"]
     comparable = by_year.dropna()
-    if comparable.empty:
-        st.info("No sources have reported values in both periods.")
-        return
-
-    # Percentage change is meaningful when the baseline generation is positive.
-    valid = comparable.loc[comparable[baseline_year] > 0]
-    excluded = comparable.index[comparable[baseline_year] <= 0].tolist()
-
-    if excluded:
-        excluded_names = [SOURCE_LABELS.get(source, source) for source in excluded]
-        st.caption(
-            "Zero or negative baseline generation; percentage omitted for "
-            + ", ".join(excluded_names)
-            + "."
-        )
+    valid = comparable.loc[comparable["baseline_mwh"] > 0]
 
     if valid.empty:
-        st.info("No sources have a positive baseline for this comparison.")
+        st.info("No sources have data in both periods and a positive baseline.")
         return
 
     change = (
-        100 * (valid[year] - valid[baseline_year]) / valid[baseline_year]
+        100 * (valid["current_mwh"] - valid["baseline_mwh"])
+        / valid["baseline_mwh"]
     ).sort_values()
+
     labels = [SOURCE_LABELS.get(source, source) for source in change.index]
+
+    if len(valid) < len(comparable):
+        st.caption("Sources with zero or negative baseline generation are omitted.")
     
     fig = go.Figure(
         go.Bar(
