@@ -183,7 +183,7 @@ def show_source_chart(monthly_data, state_code, state_name, selected_year):
 
     st.plotly_chart(fig, width="stretch", key="source_generation_chart")
 @st.fragment
-def show_dashboard(states, year, totals, monthly_sources):
+def show_dashboard(states, year, totals, monthly_sources, filtered_data):
     codes = states["STUSPS"].tolist()
     names = dict(zip(codes, states["NAME"]))
     missing = {
@@ -317,10 +317,4 @@ monthly_sources = (
     .sum()
 )
 
-show_dashboard(
-    states,
-    map_year,
-    totals,
-    monthly_sources,
-    filtered_data,
-)
+show_dashboard(states, map_year, totals, monthly_sources, filtered_data)
